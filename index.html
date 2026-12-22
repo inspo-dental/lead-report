@@ -675,19 +675,20 @@ const lrTrMtd=c=>{const M=LR_TRM,o={'Total leads':0,'Booked':0,'Showed':0,'Reboo
  c.filter(r=>(M.weeks.includes(r.week)&&!M.late.has(r.contact_id))||(r.week===M.prevWeek&&lrMv(r))).forEach(r=>{const k=r.contact_id+'|'+r.channel,x=LR_LVG[k];let s=Number(r.showed)>0,a=Number(r.cancelled)>0,u=Number(r.upcoming)>0;
   const d=x&&/(\d+) Nov/.exec(x[1]);if(d&&Number(d[1])<=M.asOf){s=x[0]==='showed';a=x[0]==='cancelled';u=false;}
   o['Total leads']+=Number(r.leads)||0;o['Booked']+=Number(r.booked)||0;o['Showed']+=s;o['Cancelled']+=a;o['Upcoming']+=u;o['Rebooked']+=(s&&LR_RB[k])?1:0;o['Booked by staff']+=Number(r.bkp)||0;o['Inspo Smart Booking']+=Number(r.bko)||0;o['Unattributed']+=Number(r.bkn)||0;});return o;};
-const lrTrTiles=sec=>{const o={};if(sec)sec.querySelectorAll('.lr-tiles>.lr-card').forEach(t=>{const h=t.firstElementChild,b=t.querySelector('.lr-big');if(!h||!b||!h.firstChild)return;const n=h.firstChild.textContent.trim();if(!(n in LR_TRG)||o[n])return;o[n]={t,b,v:b.firstChild?b.firstChild.textContent.trim():'—'};});return o;};
+const lrTrTiles=sec=>{const o={};if(sec)sec.querySelectorAll('.lr-tiles>.lr-card').forEach(t=>{const h=t.firstElementChild,b=t.querySelector('.lr-big');if(!h||!b||!h.firstChild)return;const n=h.firstChild.textContent.trim();if(!(n in LR_TRG)||o[n])return;const f=b.firstChild;let v=f?f.textContent.trim():'—';if(v==='—'&&f&&f.dataset&&f.dataset.source){const r=row(f);if(r&&r[f.dataset.field]!=null)v=d3.format(',')(Number(r[f.dataset.field]));}o[n]={t,b,v};});return o;};
 const lrTrNum=v=>{const n=parseFloat(String(v).replace(/[$,x]/g,''));return isFinite(n)?n:null;};
 const lrTrPut=(b,html,aria)=>{let e=b.nextElementSibling;if(!e||!e.classList.contains('lr-tr')){e=document.createElement('div');e.className='lr-tr';b.after(e);}if(e.dataset.h!==html){e.dataset.h=html;e.innerHTML=html;e.setAttribute('aria-label',aria);}};
-const lrTrend=()=>{const g=dash.data('contacts_fx');if(g.status!=='ok')return;const secs={};document.querySelectorAll('.lr-week').forEach(s=>{secs[s.dataset.week]=s;});let mtd=null;
+const lrTrend=()=>{const g=dash.data('contacts_fx'),ok=g.status==='ok'&&g.data.length>0;const secs={};document.querySelectorAll('.lr-week').forEach(s=>{secs[s.dataset.week]=s;});let mtd=null;
  Object.keys(secs).forEach(w=>{const cur=lrTrTiles(secs[w]),p=LR_TRP[w],T=cur['Total leads'];
   if(!p){if(T)lrTrPut(T.b,'<span class="lr-tr-n">No trend yet: lead data starts 1 Oct 2026, so there is no earlier period to compare with.</span>','No trend yet');return;}
-  let prev={},lab;if(p==='mtd'){mtd=mtd||lrTrMtd(g.data);prev={...mtd,...LR_TRX.mtd};lab=LR_TRM.label;}
-  else{const pt=lrTrTiles(secs[p]);Object.keys(pt).forEach(k=>{prev[k]=pt[k].v;});if(/^\d/.test(p)){[['Booked by staff','bkp'],['Inspo Smart Booking','bko'],['Unattributed','bkn']].forEach(([n,f])=>{if(prev[n]==null)prev[n]=g.data.filter(r=>r.week===p).reduce((t,r)=>t+(Number(r[f])||0),0);});}
+  let prev={},lab;if(p==='mtd'){mtd=mtd||(ok?lrTrMtd(g.data):{});prev={...mtd,...LR_TRX.mtd};lab=LR_TRM.label;}
+  else{const pt=lrTrTiles(secs[p]);Object.keys(pt).forEach(k=>{prev[k]=pt[k].v;});if(ok&&/^\d/.test(p)){[['Booked by staff','bkp'],['Inspo Smart Booking','bko'],['Unattributed','bkn']].forEach(([n,f])=>{if(prev[n]==null)prev[n]=g.data.filter(r=>r.week===p).reduce((t,r)=>t+(Number(r[f])||0),0);});}
    Object.assign(prev,LR_TRX[p]||{});lab=LR_WL[p]||'October 2026';}
   Object.keys(cur).forEach(k=>{const c=cur[k],a=lrTrNum(c.v),b=lrTrNum(prev[k]);if(a==null||b==null){const e=c.b.nextElementSibling;if(e&&e.classList.contains('lr-tr'))e.remove();return;}
    const pct=b?Math.round(Math.abs(a-b)/b*100):null,dir=a>b?1:a<b?-1:0,good=dir*LR_TRG[k],cls=good>0?'lr-tr-up':good<0?'lr-tr-dn':'lr-tr-eq';
    const chg=dir===0?'No change':(dir>0?'▲':'▼')+(pct==null?'':' '+(pct||'<1')+'%'),was=typeof prev[k]==='number'?d3.format(',')(prev[k]):prev[k];
    lrTrPut(c.b,'<b class="'+cls+'">'+chg+'</b> <span class="lr-tr-n">vs '+was+(k==='Total leads'?' in '+lab+' · all arrows compare with this period':'')+'</span>',(dir>0?'Up ':dir<0?'Down ':'')+(dir===0?'No change':pct==null?'':pct+' percent')+' vs '+was+' in '+lab);});});};
-dash.onData(lrTrend);
+let lrTrT=0;const lrTrSoon=()=>{if(!lrTrT)lrTrT=setTimeout(()=>{lrTrT=0;try{lrTrend();}catch(e){console.error('trend',e);}},60);};
+dash.onData(lrTrSoon);new MutationObserver(lrTrSoon).observe(document.body,{subtree:true,childList:true,characterData:true});lrTrSoon();
 </script>
 </div></body></html>
